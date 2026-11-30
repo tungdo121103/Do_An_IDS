@@ -1,8 +1,6 @@
 # CHƯƠNG 3. XÂY DỰNG HỆ THỐNG IDS VÀ THỰC NGHIỆM
 
-Nhóm xây dựng hai nhánh phát hiện DDoS và SSH Brute Force trong cùng một hệ thống IDS. Mỗi nhánh có dữ liệu và quy trình tiền xử lý riêng. Khi triển khai trong mạng máy ảo, cả hai nhánh dùng chung bộ thu lưu lượng và bảng điều khiển.
-
-Các mô hình được đánh giá trên tập kiểm tra có nhãn. Sau khi tích hợp, nhóm thử nghiệm hệ thống trong mạng máy ảo để quan sát quá trình thu dữ liệu, phân loại và hiển thị cảnh báo.
+Hệ thống IDS của nhóm gồm hai nhánh phát hiện DDoS và SSH Brute Force. Nhóm chuẩn bị dữ liệu, huấn luyện và đánh giá mô hình trên tập kiểm tra có nhãn của từng nhánh. Sau đó, nhóm đưa các mô hình vào cùng một IDS và chạy thử trong mạng máy ảo để quan sát quá trình thu lưu lượng, phân loại và hiển thị cảnh báo.
 
 ## 3.1. Mô hình hệ thống và môi trường triển khai
 
@@ -12,11 +10,9 @@ Mô hình tổng quan của hệ thống IDS gồm ba phần chính.
 - **Thu thập lưu lượng và trích xuất đặc trưng**
 - **Phát hiện và cảnh báo**
 
-Nhóm làm sạch dữ liệu có nhãn và chọn đặc trưng cho từng nhánh. Sau đó, nhóm huấn luyện và đánh giá Random Forest và LightGBM. Các mô hình được lưu cùng danh sách đặc trưng đầu vào để đưa vào IDS.
+Mỗi mô hình được lưu cùng danh sách đặc trưng đầu vào. Khi vận hành, bộ thu gom các gói tin thành flow và tính các đặc trưng cần thiết. Bộ phát hiện phân nhánh và dùng mô hình đã lưu để phân loại, sau đó chuyển kết quả cho bảng điều khiển.
 
-Khi hệ thống vận hành, bộ thu gom các gói tin quan sát được thành flow và tính đặc trưng. Bộ phát hiện chuyển mỗi flow đến nhánh DDoS hoặc SSH rồi dùng mô hình đã lưu để phân loại. Bảng điều khiển hiển thị kết quả phân loại và cảnh báo khi mô hình gắn cờ flow.
-
-Để thử nghiệm hệ thống, nhóm thiết lập mạng nội bộ mô phỏng trên VMware như Hình 3.1. Dịch vụ web và SSH được đặt trên cùng một máy Ubuntu Server. Máy IDS Ubuntu Desktop đảm nhiệm việc thu thập lưu lượng, phân loại và hiển thị cảnh báo. Hai máy còn lại cung cấp lưu lượng thử trong mạng mô phỏng.
+Hình 3.1 minh họa cách bốn máy ảo kết nối trong mạng nội bộ VMware. Vai trò và địa chỉ IP của từng máy được ghi ở Bảng 3.1.
 
 <p align="center">
   <img src="reports/figures/ch3_vm_environment.png" alt="Bốn máy ảo trong môi trường thử nghiệm IDS, gồm hai máy tạo lưu lượng thử, máy chủ dịch vụ và máy IDS quan sát lưu lượng, nhận nhật ký SSH" width="600">
@@ -33,19 +29,17 @@ Khi hệ thống vận hành, bộ thu gom các gói tin quan sát được thà
 | Victim Ubuntu Server | `192.168.247.20` | Chạy Apache2 và OpenSSH. Lưu các sự kiện xác thực SSH |
 | IDS Ubuntu Desktop | `192.168.247.30` | Thu và tổng hợp gói tin, phân loại flow, nhận sự kiện nhật ký SSH và hiển thị kết quả |
 
-Máy IDS giám sát thụ động lưu lượng trao đổi với Victim. Máy Victim xử lý các kết nối web và SSH.
-
-Thông tin xác thực SSH được mã hóa trên đường truyền. Nhóm thu thêm các sự kiện xác thực thất bại từ nhật ký Victim để đối chiếu với dự đoán trên flow.
+Máy IDS giám sát thụ động lưu lượng trao đổi với Victim. Vì thông tin xác thực SSH được mã hóa trên đường truyền, IDS thu thêm các sự kiện xác thực thất bại từ nhật ký Victim để đối chiếu với dự đoán trên flow.
 
 ## 3.2. Chuẩn bị dữ liệu, huấn luyện và đánh giá mô hình
 
-Nhóm dùng hai bộ dữ liệu riêng để xây dựng mô hình phát hiện DDoS và SSH Brute Force. Trong mỗi nhánh, nhóm chuẩn bị dữ liệu rồi dùng cùng tập huấn luyện và tập kiểm tra để so sánh Random Forest với LightGBM.
+Nhóm dùng hai bộ dữ liệu riêng để xây dựng mô hình phát hiện DDoS và SSH Brute Force. Trong mỗi nhánh, Random Forest và LightGBM học từ cùng một tập huấn luyện. Sau đó, nhóm so sánh kết quả dự đoán của hai mô hình trên cùng một tập kiểm tra có nhãn.
 
 ### 3.2.1. Nhánh DDoS
 
 #### 3.2.1.1. Dữ liệu đầu vào và khảo sát nhãn
 
-Nhóm tải 19 tệp CSV từ CIC-DDoS2019 lên Kaggle dưới tên `model_IDS` để lấy mẫu và huấn luyện. Hình 3.2 cho thấy danh sách tệp, phần xem trước của `DrDoS_DNS.csv` và dung lượng 32,37 GB .
+Nhóm tải 19 tệp CSV từ CIC-DDoS2019 lên Kaggle dưới tên `model_IDS` để lấy mẫu và huấn luyện. Hình 3.2 cho thấy danh sách tệp, phần xem trước của `DrDoS_DNS.csv` và tổng dung lượng 32,37 GB.
 
 <p align="center">
   <img src="reports/figures/ch3_kaggle_ddos_dataset.png" alt="Bộ dữ liệu model_IDS trên Kaggle gồm 19 CSV từ CIC-DDoS2019, đang xem trước tệp DrDoS_DNS.csv" width="620">
@@ -70,7 +64,15 @@ Nhóm chọn các đặc trưng mà bộ thu IDS có thể tính khi hệ thốn
 | Nhãn | `Label` | Giữ để lấy mẫu theo nhãn gốc, sau đó dùng để tạo nhãn đầu ra `y` |
 | Đặc trưng của flow | `Protocol`, thời lượng, số gói và số byte theo từng chiều, tốc độ trao đổi, khoảng thời gian giữa các gói và cờ TCP | Chọn 46 đặc trưng làm đầu vào `X` |
 
-Thời lượng flow và thời gian giữa các gói được tính bằng micro giây (µs). Tệp `ddos_feature_manifest_v2.json` lưu đầy đủ tên và thứ tự 46 đặc trưng để bộ phát hiện đưa đúng các cột vào mô hình.
+Sau khi chọn cột, nhóm giữ 46 đặc trưng làm đầu vào cho Random Forest và LightGBM ở nhánh DDoS. Hình 3.3 ghi lại danh sách trên Kaggle theo thứ tự được lưu trong `ddos_feature_manifest_v2.json`. Bộ phát hiện dùng tệp này để đưa dữ liệu vào mô hình theo đúng thứ tự cột lúc huấn luyện.
+
+<div style="width: 100%; max-width: 456px; aspect-ratio: 456 / 454; overflow: hidden; margin: 0 auto;">
+  <img src="reports/figures/ch3_kaggle_selected_flow_features.png" alt="Danh sách 46 đặc trưng đầu vào của nhánh DDoS trên Kaggle. Các dòng từ 2 đến 46 cũng dùng cho nhánh SSH." width="456" style="display: block; width: 100%; height: auto; margin: 0;">
+</div>
+
+*Hình 3.3. Danh sách 46 đặc trưng đầu vào của nhánh DDoS trên Kaggle.*
+
+`Protocol` cho biết mã giao thức của flow. `Flow Duration` và các cột `IAT` lần lượt mô tả thời lượng flow và các khoảng thời gian giữa các gói, tính bằng micro giây (µs). Khi tính đặc trưng trong mạng máy ảo, bộ thu quy ước `Fwd` là chiều về phía Victim và `Bwd` là chiều từ Victim. Nhánh SSH dùng chung 45 cột từ dòng 2 đến dòng 46 trong hình.
 
 **Chuẩn hóa tên cột khi đọc.** Nhóm dùng `strip()` để bỏ khoảng trắng ở đầu và cuối tên cột. Tên đã chuẩn hóa được dùng để đối chiếu với danh sách cột cần giữ và được áp dụng cho từng khối dữ liệu sau khi đọc.
 
@@ -142,25 +144,25 @@ Nhóm đánh giá hai mô hình trên cùng 40.000 flow kiểm tra, gồm 30.000
   <img src="models/ddos_v2/ddos_random_forest_v2_confusion_matrix.png" alt="Ma trận nhầm lẫn của Random Forest trên tập kiểm tra DDoS" width="420">
 </p>
 
-*Hình 3.3. Ma trận nhầm lẫn của Random Forest trên tập kiểm tra DDoS.*
+*Hình 3.4. Ma trận nhầm lẫn của Random Forest trên tập kiểm tra DDoS.*
 
 <p align="center">
   <img src="models/ddos_v2/ddos_lightgbm_v2_confusion_matrix.png" alt="Ma trận nhầm lẫn của LightGBM trên tập kiểm tra DDoS" width="420">
 </p>
 
-*Hình 3.4. Ma trận nhầm lẫn của LightGBM trên tập kiểm tra DDoS.*
+*Hình 3.5. Ma trận nhầm lẫn của LightGBM trên tập kiểm tra DDoS.*
 
-Hình 3.3 và Hình 3.4 cho thấy LightGBM nhận diện đúng 9.990 flow DDoS, nhiều hơn Random Forest 10 flow. Ở lớp bình thường, Random Forest cảnh báo nhầm 2 flow và LightGBM cảnh báo nhầm 5 flow. Trong phép kiểm tra này, LightGBM đạt Recall và F1-score cao hơn, còn Random Forest đạt Precision cao hơn.
+**So sánh trên tập kiểm tra.** Hình 3.4 và Hình 3.5 cho thấy LightGBM bỏ sót 10 flow DDoS, còn Random Forest bỏ sót 20 flow. LightGBM vì vậy có Recall cao hơn. Random Forest có ít cảnh báo nhầm hơn, với 2 flow bình thường bị gắn cờ so với 5 flow của LightGBM. Xét cả Precision và Recall, LightGBM có F1-score cao hơn trên tập kiểm tra này.
 
 Lượt huấn luyện được ghi nhận mất khoảng 17,87 giây với Random Forest và 5,14 giây với LightGBM.
 
-Notebook xuất hai tệp mô hình `ddos_random_forest_v2.joblib` và `ddos_lightgbm_v2.joblib`, kèm danh sách 46 đặc trưng và bảng kết quả kiểm tra. Khi tích hợp nhánh DDoS, nhóm đưa hai mô hình và danh sách đặc trưng vào bộ phát hiện.
+Qua quá trình huấn luyện, nhóm thu được hai mô hình phân loại flow bình thường và DDoS. Sau khi đánh giá trên tập kiểm tra, nhóm xuất mô hình Random Forest thành `ddos_random_forest_v2.joblib` và mô hình LightGBM thành `ddos_lightgbm_v2.joblib`. Bộ phát hiện nạp hai tệp này cùng danh sách 46 đặc trưng theo đúng thứ tự đầu vào để phân loại flow trong nhánh DDoS.
 
 ### 3.2.2. Nhánh SSH Brute Force
 
 #### 3.2.2.1. Dữ liệu đầu vào và lọc nhãn
 
-Nhánh SSH sử dụng tệp `Tuesday-WorkingHours.pcap_ISCX.csv` của CICIDS2017. Tệp gốc có 445.909 flow với ba nhãn `BENIGN`, `FTP-Patator` và `SSH-Patator`. 
+Nhánh SSH sử dụng tệp `Tuesday-WorkingHours.pcap_ISCX.csv` của CICIDS2017. Tệp gốc có 445.909 flow với ba nhãn `BENIGN`, `FTP-Patator` và `SSH-Patator`.
 
 Nhóm chuẩn hóa tên cột và bỏ khoảng trắng thừa trong nhãn, sau đó lọc giữ `BENIGN` và `SSH-Patator`. Sau bước lọc, tập dữ liệu còn 437.971 flow.
 
@@ -170,23 +172,23 @@ Dữ liệu `BENIGN` của ngày này có lưu lượng từ nhiều dịch vụ
 
 Nhóm dùng `prepare_ssh_dataset.py` để chuyển các cột dữ liệu về dạng số. Giá trị vô cực và giá trị không chuyển được sang số được đưa về `NaN`.
 
-Nhóm loại 261 dòng có giá trị thiếu ở các cột được kiểm tra. Sau khi loại thêm 22.015 dòng trùng trên toàn bộ các cột, nhóm thu được tệp `ssh_benign_clean.csv` gồm 415.695 flow.
+Nhóm loại 261 dòng có giá trị thiếu ở các cột được kiểm tra và 22.015 dòng trùng trên toàn bộ các cột. Tệp trung gian `ssh_benign_clean.csv` còn 415.695 flow thuộc hai lớp `BENIGN` và `SSH-Patator`.
 
-Nhóm chọn 45 đặc trưng theo danh sách đầu vào của nhánh SSH. Danh sách gồm các thống kê như thời lượng, số gói, số byte và thời gian giữa các gói. Các trường như giao thức và cổng đích phục vụ việc chọn nhánh khi IDS vận hành. Bộ phát hiện lấy 45 cột đặc trưng theo tên và thứ tự ghi trong tệp `ssh_feature_manifest_v1.json`. 
+Nhánh SSH sử dụng 45 đặc trưng từ dòng 2 đến dòng 46 trong Hình 3.3. Khi IDS vận hành, bộ phát hiện nhận diện flow của nhánh này dựa vào giao thức TCP và cổng đích 22. Cột `Protocol` chỉ là đặc trưng đầu vào của nhánh DDoS. Bộ phát hiện lấy 45 cột cho mô hình SSH theo tên và thứ tự ghi trong `ssh_feature_manifest_v1.json`.
 
-Sau khi chọn cột, một số dòng chỉ khác nhau ở những cột đã bỏ trở thành trùng nhau trên cả 45 đặc trưng và cột nhãn. Nhóm dùng `prepare_ssh_train_ready.py` để kiểm tra lại giá trị thiếu, vô cực và loại thêm 37.434 dòng trùng.
+Sau khi chọn cột, một số dòng chỉ khác nhau ở những cột đã bỏ trở thành trùng nhau trên cả 45 đặc trưng và cột nhãn. Nhóm dùng `prepare_ssh_train_ready.py` để kiểm tra lại. Các cột được chọn đã ở dạng số hợp lệ và bước này loại thêm 37.434 dòng trùng.
 
 Tệp `ssh_train_ready.csv` sau bước này có 378.261 flow, gồm 375.042 flow `BENIGN` và 3.219 flow `SSH-Patator`. Mỗi dòng có 45 đặc trưng và một cột nhãn.
 
-Nhóm gắn tệp này vào notebook trên Kaggle để lấy mẫu và huấn luyện. Hình 3.5 ghi lại tệp được chọn ở mục **Input**.
+Nhóm gắn tệp này vào notebook trên Kaggle để lấy mẫu và huấn luyện. Hình 3.6 ghi lại tệp được chọn ở mục **Input**.
 
 <div style="position: relative; overflow: hidden; width: 100%; max-width: 620px; aspect-ratio: 1015 / 625; margin: 0 auto;">
   <img src="reports/figures/ch3_ssh_kaggle_train_ready.png" alt="Tệp ssh_train_ready.csv trên Kaggle, hiển thị tên tệp, số cột và một phần các dòng dữ liệu" width="620" style="position: absolute; display: block; max-width: none; width: 155.7635%; height: auto; left: -54.6798%; top: -26.4%; margin: 0;">
 </div>
 
-*Hình 3.5. Tệp dữ liệu SSH sau tiền xử lý được gắn làm đầu vào trên Kaggle.*
+*Hình 3.6. Tệp dữ liệu SSH sau tiền xử lý được gắn làm đầu vào trên Kaggle.*
 
-Tệp trước lấy mẫu còn 16 flow `BENIGN` có thời lượng âm. Giá trị nhỏ nhất của `Flow Duration` trong Hình 3.5 là −4 µs. Các giá trị âm hữu hạn này vẫn còn sau bước loại giá trị thiếu, vô cực và dòng trùng.
+Tệp trước lấy mẫu còn 16 flow `BENIGN` có thời lượng âm. Giá trị nhỏ nhất của `Flow Duration` trong Hình 3.6 là −4 µs. Các giá trị âm hữu hạn này vẫn còn sau bước loại giá trị thiếu, vô cực và dòng trùng.
 
 #### 3.2.2.3. Lấy mẫu, mã hóa nhãn và chia tập dữ liệu
 
@@ -214,77 +216,117 @@ Nhóm dùng hai mô hình đã huấn luyện để dự đoán trên cùng 3.64
 | Random Forest | 99,863% | 100,000% | 99,224% | 99,610% |
 | LightGBM | 99,918% | 99,844% | 99,689% | 99,767% |
 
-Hình 3.6 ghi lại đầu ra đánh giá Random Forest trên Kaggle. Giá trị `accuracy` ở phần đầu ảnh tương ứng với 99,863% trên 3.644 flow kiểm tra. Dòng Accuracy bên dưới hiển thị `1.00` do làm tròn đến hai chữ số thập phân.
+Hình 3.7 ghi lại đầu ra đánh giá Random Forest trên Kaggle. Giá trị `accuracy` ở phần đầu ảnh tương ứng với 99,863% trên 3.644 flow kiểm tra. Dòng Accuracy bên dưới hiển thị `1.00` do làm tròn đến hai chữ số thập phân.
 
 <p align="center">
   <img src="reports/figures/ch3_ssh_random_forest_kaggle_metrics.png" alt="Đầu ra Kaggle ghi Accuracy 99,863% của Random Forest trên 3.644 flow kiểm tra SSH" width="490">
 </p>
 
-*Hình 3.6. Kết quả đánh giá Random Forest của nhánh SSH trên Kaggle.*
+*Hình 3.7. Kết quả đánh giá Random Forest của nhánh SSH trên Kaggle.*
 
 <p align="center">
   <img src="models/ssh_v1_artifacts/ssh_random_forest_v1_confusion_matrix.png" alt="Ma trận nhầm lẫn của Random Forest trên tập kiểm tra SSH Brute Force" width="420">
 </p>
 
-*Hình 3.7. Ma trận nhầm lẫn của Random Forest trên tập kiểm tra SSH Brute Force.*
+*Hình 3.8. Ma trận nhầm lẫn của Random Forest trên tập kiểm tra SSH Brute Force.*
 
 <p align="center">
   <img src="models/ssh_v1_artifacts/ssh_lightgbm_v1_confusion_matrix.png" alt="Ma trận nhầm lẫn của LightGBM trên tập kiểm tra SSH Brute Force" width="420">
 </p>
 
-*Hình 3.8. Ma trận nhầm lẫn của LightGBM trên tập kiểm tra SSH Brute Force.*
+*Hình 3.9. Ma trận nhầm lẫn của LightGBM trên tập kiểm tra SSH Brute Force.*
 
-Hình 3.7 và Hình 3.8 cho thấy LightGBM phát hiện 642 trong 644 flow tấn công, nhiều hơn Random Forest 3 flow. Random Forest đạt Precision 100% vì toàn bộ 639 flow mà mô hình gắn cờ đều mang nhãn *SSH-Patator*. Mô hình vẫn bỏ sót 5 flow tấn công, thể hiện ở chỉ số Recall. 
+**So sánh trên tập kiểm tra.** Hình 3.8 và Hình 3.9 cho thấy LightGBM bỏ sót 2 trong 644 flow *SSH-Patator*, còn Random Forest bỏ sót 5 flow. LightGBM đạt Recall và F1-score cao hơn. Random Forest phân loại đúng cả 3.000 flow bình thường, còn LightGBM gắn cờ nhầm một flow. Vì vậy, Random Forest đạt Precision cao hơn trên tập kiểm tra này.
 
-Nhóm lưu hai mô hình vào `ssh_random_forest_v1.joblib` và `ssh_lightgbm_v1.joblib`, kèm danh sách 45 đặc trưng và bảng kết quả kiểm tra. Bộ phát hiện nạp mô hình và danh sách đặc trưng tương ứng khi xử lý flow ở nhánh SSH.
+Ở nhánh SSH, quá trình huấn luyện cho ra hai mô hình phân loại flow bình thường và SSH Brute Force. Sau bước đánh giá, nhóm lưu Random Forest vào `ssh_random_forest_v1.joblib` và LightGBM vào `ssh_lightgbm_v1.joblib`. Hai tệp mô hình cùng danh sách 45 đặc trưng được dùng để tích hợp nhánh SSH vào IDS.
 
-Trong mỗi nhánh, các chỉ số được tính trên tập kiểm tra có nhãn, tạo bằng cách chia ngẫu nhiên 80:20 theo từng flow và phân tầng theo nhãn trong cùng bộ dữ liệu. Khả năng phân loại trên các phiên thu độc lập cần được đánh giá riêng. Các lượt thử trên máy ảo giúp nhóm quan sát hoạt động của mô hình sau khi tích hợp vào IDS.
+Hai tập kiểm tra được tách ngẫu nhiên theo flow từ bộ dữ liệu của từng nhánh. Vì vậy, các chỉ số ở mục 3.2 phản ánh kết quả theo cách chia này. Sau khi lưu các mô hình, nhóm tích hợp chúng vào IDS để xử lý những flow do bộ thu của đồ án tạo ra.
 
 ## 3.3. Thu thập lưu lượng và tích hợp hệ thống
 
-Bộ phát hiện trên máy IDS nạp các mô hình đã lưu và danh sách đặc trưng tương ứng để phân loại flow mới.
-
-Hình 3.9 thể hiện đường xử lý từ bộ thu gói tin đến bảng điều khiển. Trang SSH còn nhận các sự kiện xác thực từ nhật ký của Victim theo một đường riêng.
+Sau khi huấn luyện, nhóm đưa các mô hình vào máy IDS để phân loại lưu lượng quan sát được trong mạng máy ảo. Bộ thu tổng hợp gói tin thành flow và ghi ra tệp CSV. Bộ phát hiện đọc tệp này, chọn mô hình phù hợp rồi lưu kết quả để bảng điều khiển hiển thị. Riêng với dịch vụ SSH, nhóm thu thêm dữ liệu xác thực từ máy Victim để đối chiếu với kết quả phân loại. Hình 3.10 minh họa cách hai nguồn dữ liệu đi đến bảng điều khiển.
 
 <p align="center">
   <img src="reports/figures/ids_flow_and_ssh_log_pipeline.png" alt="Đường phân loại flow mạng và đường tiếp nhận nhật ký xác thực từ máy chủ SSH tới bảng điều khiển" width="560">
 </p>
 
-*Hình 3.9. Quy trình xử lý lưu lượng và tiếp nhận sự kiện xác thực SSH.*
+*Hình 3.10. Quy trình xử lý lưu lượng và tiếp nhận sự kiện xác thực SSH.*
 
 ### 3.3.1. Thu gói và trích xuất đặc trưng
 
-Bộ thu dùng Scapy để đọc gói tin trên giao diện mạng của máy IDS. Với TCP và UDP, bộ thu gom gói thành flow dựa trên địa chỉ IP, cổng ở hai đầu và giao thức.
+Bộ thu `live_sensor.py` dùng Scapy để quan sát gói tin trên giao diện mạng `ens33` của máy IDS. Trong cấu hình thử nghiệm, bộ thu chỉ giữ các gói IPv4 trao đổi giữa máy Victim và những địa chỉ nguồn đã khai báo. Máy IDS giám sát thụ động trong khi máy Victim tiếp tục tiếp nhận và xử lý các kết nối web và SSH.
 
-Gói hướng đến Victim được tính ở chiều đi, gói từ Victim trả về được tính ở chiều về. Từ các gói thuộc cùng flow, bộ thu tính thời lượng của flow và các thống kê như số gói, số byte, thời gian giữa các gói theo từng chiều.
+Với TCP và UDP, bộ thu gom gói dựa trên địa chỉ IP và cổng ở hai đầu cùng với giao thức truyền tải. Để gộp cả yêu cầu và phản hồi vào cùng một flow, bộ thu quy ước gói hướng đến Victim thuộc chiều đi, còn gói từ Victim thuộc chiều về. Chẳng hạn, khi máy khách kết nối đến cổng 22 của Victim, gói phản hồi từ cổng 22 được ghép với các gói của cùng kết nối đó. Cổng 22 vẫn được ghi là cổng đích trong bản ghi flow.
 
-Thời điểm xuất bản ghi tùy thuộc vào điều kiện hoàn tất của flow. Ví dụ, flow SSH có thể được xuất sau khi kết nối TCP kết thúc hoặc khi hết thời gian chờ gói tiếp theo. Vì thế, một sự kiện xác thực có thể đã xuất hiện trong nhật ký trong khi bộ thu vẫn đang tổng hợp các gói của kết nối đó.
+Khi tạo bản ghi, bộ thu tính thời lượng flow từ chênh lệch thời gian giữa gói đầu và gói cuối, quy đổi sang micro giây và lấy giá trị tối thiểu là 1 µs để tính các đặc trưng tốc độ. Bộ thu cũng tính số gói, tổng số byte theo từng chiều, khoảng thời gian giữa các gói và số lần xuất hiện các cờ TCP. Nhánh DDoS tính kích thước từ độ dài gói tin thu được. Nhánh SSH tính từ độ dài phần dữ liệu TCP. Chẳng hạn, một gói ACK không mang dữ liệu được cộng vào số gói và đóng góp 0 byte vào tổng độ dài.
+
+Bộ thu ghi thêm từng bản ghi đã tổng hợp vào `data/live_flows.csv`. Theo cấu hình mặc định, các flow ngoài TCP cổng đích 22 được xuất theo cửa sổ khoảng hai giây. Với flow SSH, thời điểm xuất bản ghi phụ thuộc vào trạng thái kết nối. Bộ thu ghi flow khi thấy cờ RST, thấy cờ FIN từ cả hai chiều hoặc đã hết thời gian chờ kể từ gói cuối. Do đó, một lần xác thực thất bại có thể đã xuất hiện trong nhật ký Victim khi bộ thu vẫn đang chờ hoàn tất bản ghi flow.
 
 ### 3.3.2. Chọn nhánh và phân loại
 
-Bộ phát hiện đọc các bản ghi mới theo lô, tối đa 250 bản ghi mỗi lượt. Flow TCP có cổng đích 22 được chuyển vào nhánh SSH. Các flow còn lại trong phạm vi giám sát được chuyển vào nhánh DDoS.
+Bộ phát hiện `realtime_detect.py` ghi nhớ vị trí đọc trong tệp CSV để mỗi lượt xử lý tối đa 250 bản ghi mới. Trong từng lô, bộ phát hiện kiểm tra giao thức và cổng đích. Các flow TCP có cổng đích 22 được đưa vào nhánh SSH Brute Force. Các flow còn lại trong phạm vi thu thập được đưa vào nhánh DDoS.
 
-Bộ phát hiện sắp xếp các cột theo danh sách đặc trưng của từng nhánh, rồi dùng mô hình đang được chọn trên bảng điều khiển để phân loại. Kết quả được lưu trong SQLite.
+Sau khi phân nhánh, bộ phát hiện tạo đầu vào từ 46 đặc trưng của mô hình DDoS hoặc 45 đặc trưng của mô hình SSH. Tên và thứ tự cột được lấy từ tệp mô tả đi kèm từng nhánh để khớp với đầu vào đã dùng khi huấn luyện. Cổng đích phục vụ phân nhánh, còn địa chỉ IP được dùng khi ghi nhật ký xử lý. Trước khi dự đoán, bộ phát hiện kiểm tra các đặc trưng cần thiết và chuyển giá trị về dạng số. Nếu thiếu cột hoặc gặp giá trị thiếu hay vô cực, bước kiểm tra báo lỗi trước khi đưa dữ liệu vào mô hình.
 
-Bảng điều khiển lấy kết quả mới theo chu kỳ khoảng hai giây. Từ lúc lưu lượng phát sinh đến lúc kết quả xuất hiện, hệ thống còn cần thời gian để hoàn tất flow, đọc lô và phân loại. Vì vậy, nhóm mô tả hệ thống là giám sát gần thời gian thực. 
+Trên bảng điều khiển, người dùng có thể chọn Random Forest hoặc LightGBM cho từng nhánh. Với cùng một lô đầu vào, mỗi nhóm flow được xử lý bằng mô hình đang chọn của nhánh tương ứng. Sau khi dự đoán, hệ thống lưu bản tổng hợp theo lô vào SQLite, gồm thời điểm xử lý, tên mô hình, số flow thuộc mỗi lớp và tỷ lệ flow được dự đoán là tấn công. Các lô có flow bị gắn cờ được đưa vào lịch sử cảnh báo của nhánh.
 
 ### 3.3.3. Hiển thị cảnh báo và đối chiếu nhật ký SSH
 
-Trang DDoS hiển thị tổng số flow đã xử lý, số flow được dự đoán là DDoS và tỷ lệ flow được gắn cờ trong lô gần nhất. Danh sách cảnh báo cho biết hệ thống đã ghi nhận các dự đoán này ở những lô nào.
+Bảng điều khiển được xây dựng bằng Flask và có hai trang giám sát. Cả hai trang hiển thị số flow đã xử lý và cảnh báo từ mô hình. Trang DDoS còn hiển thị tỷ lệ flow được gắn cờ trong lô gần nhất. Trang SSH có thêm số liệu từ nhật ký xác thực trên Victim.
 
-Trang SSH hiển thị hai nhóm số liệu, gồm dự đoán trên flow và số lần xác thực thất bại ghi trong nhật ký Victim. Ứng dụng phát cảnh báo dựa trên nhật ký khi ghi nhận ít nhất 10 lần thất bại từ cùng một địa chỉ trong 60 giây.
+Trình duyệt yêu cầu cập nhật số liệu khoảng hai giây một lần. Khi IDS đang chạy, mỗi yêu cầu cũng kích hoạt một lượt xử lý các bản ghi mới. Kết quả xuất hiện sau khi bộ thu ghi flow, bộ phát hiện xử lý lô và giao diện nhận số liệu. Vì thế, hệ thống giám sát gần thời gian thực.
 
-Trong một lượt thử, bộ đếm xác thực thất bại tăng trong khi trang SSH vẫn chưa có flow. Nhóm đối chiếu trạng thái bộ thu với thời điểm cập nhật tệp flow để xác định dữ liệu đã đi đến bước nào.
+Để theo dõi các lần xác thực thất bại, nhóm chạy chương trình `ssh_auth_agent.py` trên Victim. Chương trình đọc các mục mới trong nhật ký dịch vụ SSH và chọn những dòng báo sai mật khẩu. Với mỗi sự kiện, chương trình gửi về IDS mã sự kiện, địa chỉ IP và cổng nguồn.
 
-Khi số flow đã phân loại lớn hơn 0 và số flow gắn cờ bằng 0, bộ phát hiện đã có dữ liệu đầu vào. Kết quả khi đó cho thấy mô hình xếp các flow đã xử lý vào lớp bình thường.
+Nhóm cấu hình cùng một giá trị `IDS_SSH_AUTH_TOKEN` cho chương trình trên Victim và ứng dụng Flask trên IDS. Victim gửi token kèm mỗi yêu cầu chuyển sự kiện. Ứng dụng Flask đối chiếu token nhận được với giá trị đã cấu hình trước khi ghi nhận sự kiện.
+
+IDS dùng mã sự kiện để tránh ghi trùng và thống kê các lần thất bại theo từng khoảng 10 giây để vẽ biểu đồ. Cảnh báo từ nhật ký được ghi khi IDS nhận đủ 10 sự kiện từ cùng một địa chỉ IP trong khoảng 60 giây.
+
+Trang SSH đếm số lần xác thực thất bại theo nhật ký và số flow bị gắn cờ theo dự đoán của mô hình. Một kết nối SSH có thể chứa nhiều lần thử xác thực nên hai bộ đếm có thể tăng theo nhịp khác nhau. Nếu nhật ký đạt ngưỡng cảnh báo trong khi mô hình xếp các flow đã xử lý vào lớp bình thường, giao diện vẫn hiển thị cảnh báo từ nhật ký.
 
 ## 3.4. Thực nghiệm và kết quả trong mạng máy ảo
 
-Nhóm thử nghiệm IDS với dịch vụ web và SSH trên Victim. Trong mỗi lượt, nhóm ghi nhận thuật toán được chọn, số flow đã xử lý và cảnh báo hiển thị để kiểm tra đường xử lý từ bộ thu đến bảng điều khiển. Riêng với SSH, nhóm ghi thêm số liệu từ nhật ký xác thực trên máy chủ để đối chiếu với dự đoán trên flow.
+Nhóm thử IDS với hai dịch vụ trên Victim là web và SSH. Trong mỗi kịch bản, Random Forest và LightGBM được chạy ở hai lượt riêng. Nhóm ghi lại số flow đã xử lý và các cảnh báo xuất hiện. Vì từng flow trong mạng máy ảo chưa có nhãn đối chứng, các tỷ lệ ở mục này mô tả số flow được gắn cờ trong từng lượt.
 
-### 3.4.1. Kịch bản DDoS dạng HTTP Flood
+**Chuẩn bị môi trường thực nghiệm**
 
-Nhóm chọn HTTP Flood để quan sát cách hệ thống phân loại lưu lượng hướng đến dịch vụ web. Máy Kali và Bot Ubuntu đóng vai trò hai nguồn phát lưu lượng. Bảng 3.7 cùng Hình 3.10 và Hình 3.11 ghi lại kết quả của hai lượt thử ngày 27/10/2026 trên trang tổng quan của phiên bản giao diện khi đó.
+Nhóm dùng chung cấu hình mạng ở Bảng 3.1 cho cả hai kịch bản. Hình 3.11 đến Hình 3.13 minh họa bước kiểm tra các địa chỉ thuộc dải `192.168.247.0/24`, trạng thái dịch vụ trên Victim và quá trình khởi động IDS.
+
+**Victim Ubuntu Server** chạy Apache2 trên cổng 80 và OpenSSH trên cổng 22. Trong Hình 3.11, giao diện `ens33` có địa chỉ `192.168.247.20` và cả hai dịch vụ đều ở trạng thái đang chạy.
+
+<p align="center">
+  <img src="reports/figures/ch3_vm_victim_ip_and_services.png" alt="Victim Ubuntu Server có địa chỉ 192.168.247.20 trên ens33. Dịch vụ Apache2 và SSH đều đang chạy." width="620">
+</p>
+
+*Hình 3.11. Địa chỉ IPv4 và trạng thái dịch vụ trên máy Victim.*
+
+**Kali Linux** tham gia cả hai kịch bản. **Bot Ubuntu** là nguồn lưu lượng thứ hai trong lượt thử web. Hình 3.12 ghi lại địa chỉ `192.168.247.10` trên `eth0` của Kali và `192.168.247.11` trên `ens33` của Bot Ubuntu.
+
+<p align="center">
+  <img src="reports/figures/ch3_vm_kali_ip.png" alt="Kali Linux có địa chỉ 192.168.247.10 trên eth0." width="620">
+  <br>
+  <img src="reports/figures/ch3_vm_bot_ip.png" alt="Bot Ubuntu có địa chỉ 192.168.247.11 trên ens33." width="620">
+</p>
+
+*Hình 3.12. Địa chỉ IPv4 của Kali Linux và Bot Ubuntu trong mạng thực nghiệm.*
+
+**IDS Ubuntu Desktop** dùng địa chỉ `192.168.247.30` trên giao diện `ens33`. Khi chuẩn bị thực nghiệm, nhóm mở hai cửa sổ terminal như Hình 3.13. Cửa sổ bên trái chạy bộ thu Scapy để quan sát lưu lượng trên `ens33`. Cửa sổ bên phải khởi động ứng dụng Flask để nạp mô hình và phục vụ bảng điều khiển. Hai thành phần này được dùng chung cho các lượt thử DDoS và SSH.
+
+<p align="center">
+  <img src="reports/figures/ch3_vm_ids_ip.png" alt="IDS Ubuntu Desktop có địa chỉ 192.168.247.30 trên ens33." width="620">
+  <br>
+  <img src="reports/figures/ch3_vm_ids_startup.png" alt="Hai terminal trên IDS Ubuntu Desktop. Bên trái là bộ thu đang lắng nghe trên ens33, bên phải là quá trình khởi động Flask." width="820">
+</p>
+
+*Hình 3.13. Địa chỉ IPv4 và quá trình khởi động bộ thu, bảng điều khiển trên máy IDS.*
+
+Ảnh hai terminal minh họa thời điểm khởi động. Bộ thu đã lắng nghe và bộ đếm gói thuộc phạm vi thử nghiệm đang ở 0. Terminal Flask ghi nhận cảnh báo chênh lệch phiên bản scikit-learn khi nạp mô hình.
+
+### 3.4.1. Thử nghiệm phát hiện DDoS dạng HTTP Flood
+
+**Kịch bản demo.** Kali Linux khởi đầu lượt thử HTTP Flood và cùng Bot Ubuntu gửi lưu lượng đến dịch vụ web trên Victim trong mạng nội bộ VMware. Nhóm quan sát IDS có thu được flow từ hai nguồn và hiển thị cảnh báo DDoS hay không.
+
+**Kết quả thực nghiệm.** Nhóm thực hiện một lượt với Random Forest và một lượt với LightGBM. Bảng 3.7 tổng hợp số flow đã phân loại và tỷ lệ flow được gắn cờ của từng mô hình. Hình 3.14 và Hình 3.15 ghi lại kết quả hiển thị trên bảng điều khiển trong hai lượt thử.
 
 **Bảng 3.7. Kết quả quan sát trong kịch bản HTTP Flood**
 
@@ -293,32 +335,29 @@ Nhóm chọn HTTP Flood để quan sát cách hệ thống phân loại lưu lư
 | Tổng flow đã phân loại | 45.927 | 45.000 |
 | Flow được dự đoán là DDoS | 867 | 5.665 |
 | Flow được dự đoán là bình thường | 45.060 | 39.335 |
-| Tỷ lệ flow gắn cờ trên tổng số flow | 1,89% | 12,59% |
-| Tỷ lệ flow gắn cờ trong lô gần nhất | 2,4% | 11,2% |
+| Tỷ lệ flow được mô hình gắn cờ | 1,89% | 12,59% |
+
+Tỷ lệ trong Bảng 3.7 được tính trên toàn bộ flow đã xử lý của từng lượt. Chỉ số `Last Attack Rate` trên hai ảnh tính riêng cho lô xử lý gần nhất.
 
 <p align="center">
   <img src="reports/demo_2026-10-27/ddos_random_forest.png" alt="Bảng điều khiển DDoS với Random Forest ghi nhận 867 flow được dự đoán là DDoS" width="620">
 </p>
 
-*Hình 3.10. Kết quả lượt thử HTTP Flood với Random Forest.*
+*Hình 3.14. Kết quả lượt thử HTTP Flood với Random Forest.*
 
 <p align="center">
   <img src="reports/demo_2026-10-27/ddos_lightgbm.png" alt="Bảng điều khiển DDoS với LightGBM ghi nhận 5.665 flow được dự đoán là DDoS" width="620">
 </p>
 
-*Hình 3.11. Kết quả lượt thử HTTP Flood với LightGBM.*
+*Hình 3.15. Kết quả lượt thử HTTP Flood với LightGBM.*
 
-Trong cả hai lượt, bảng điều khiển đều ghi nhận cảnh báo liên quan đến hai nguồn lưu lượng hướng đến Victim. Lượt dùng LightGBM có tỷ lệ flow được gắn cờ trên tổng số flow cao hơn.
+**Đánh giá và so sánh.** Bảng điều khiển ghi nhận cảnh báo từ mô hình ở cả hai lượt. Lượt dùng LightGBM có tỷ lệ gắn cờ 12,59%, cao hơn mức 1,89% của lượt dùng Random Forest. Mỗi tỷ lệ được tính trên số flow đã phân loại trong lượt tương ứng.
 
-Tỷ lệ trên tổng số flow được tính từ toàn bộ flow đã xử lý đến thời điểm chụp. Tỷ lệ của lô gần nhất được tính riêng trên các flow mới nhất và có thể thay đổi sau mỗi lần cập nhật.
+### 3.4.2. Thử nghiệm phát hiện SSH Brute Force
 
-Hai thuật toán được thử ở hai lượt riêng với số flow khác nhau. Các flow chưa có nhãn đối chứng, nên Bảng 3.7 cho biết số flow được gắn cờ trong từng lượt. Muốn so sánh trực tiếp khả năng phát hiện, cần đánh giá hai thuật toán trên cùng tập flow có nhãn.
+**Kịch bản demo.** Trước lượt thử, nhóm khởi động chương trình chuyển nhật ký trên Victim với token đã cấu hình như ở mục 3.3.3. Kali Linux đóng vai trò máy khách trong lượt thử dò mật khẩu SSH trên Victim. IDS tiếp nhận các sự kiện xác thực thất bại từ nhật ký máy chủ và xử lý flow SSH do bộ thu tạo ra. Nhóm quan sát cảnh báo từ nhật ký và cảnh báo từ mô hình trên cùng trang giám sát.
 
-Mức ảnh hưởng đến dịch vụ web cần được đánh giá bằng các số đo từ máy chủ, chẳng hạn tỷ lệ yêu cầu lỗi hoặc thời gian phản hồi. 
-
-### 3.4.2. Kịch bản dò mật khẩu SSH
-
-Ở kịch bản SSH, nhóm kiểm tra hai chức năng trong cùng một lượt. Hệ thống tiếp nhận các lần xác thực thất bại từ Victim và phân loại flow nhận được từ bộ thu trên máy IDS. Bảng 3.8 tóm tắt hai lượt thử được chụp ngày 04/11/2026.
+**Kết quả thực nghiệm.** Nhóm thực hiện một lượt với Random Forest và một lượt với LightGBM. Bảng 3.8 tổng hợp số lần xác thực thất bại, số flow SSH được phân loại và số flow mà từng mô hình gắn cờ. Hình 3.16 và Hình 3.17 ghi lại kết quả trên bảng điều khiển của hai lượt thử.
 
 **Bảng 3.8. Kết quả quan sát trong kịch bản dò mật khẩu SSH**
 
@@ -328,31 +367,35 @@ Mức ảnh hưởng đến dịch vụ web cần được đánh giá bằng c�
 | Flow SSH được IDS phân loại | 12 | 11 |
 | Flow SSH được mô hình gắn cờ | 1 | 0 |
 | Tỷ lệ flow được mô hình gắn cờ | 8,3% | 0% |
-| Cảnh báo từ nhật ký SSH | Có | Có |
-| Cảnh báo từ mô hình | Có | Chưa ghi nhận |
 
 <p align="center">
   <img src="reports/demo_2026-11-04/ssh_random_forest_final.png" alt="Bảng điều khiển SSH với Random Forest hiển thị 59 lần xác thực thất bại và 1 trong 12 flow bị gắn cờ" width="620">
 </p>
 
-*Hình 3.12. Kết quả lượt thử SSH với Random Forest.*
+*Hình 3.16. Kết quả lượt thử SSH với Random Forest.*
 
 <p align="center">
   <img src="reports/demo_2026-11-04/ssh_lightgbm_final.png" alt="Bảng điều khiển SSH với LightGBM hiển thị 58 lần xác thực thất bại và 0 trong 11 flow bị gắn cờ" width="620">
 </p>
 
-*Hình 3.13. Kết quả lượt thử SSH với LightGBM.*
+*Hình 3.17. Kết quả lượt thử SSH với LightGBM.*
 
-Cả hai lượt đều có cảnh báo từ nhật ký xác thực. Random Forest gắn cờ 1 trong 12 flow. LightGBM xếp cả 11 flow đã xử lý trong lượt thử vào lớp bình thường.
+**Đánh giá và so sánh.** Nhật ký xác thực tạo cảnh báo ở cả hai lượt. Random Forest gắn cờ 1 trong 12 flow, còn LightGBM xếp cả 11 flow ở lượt còn lại vào lớp bình thường. Trong hai ảnh, Hình 3.16 ghi nhận cả cảnh báo từ mô hình và cảnh báo từ nhật ký.
 
-Nhật ký đếm số lần xác thực thất bại, còn mô hình đưa ra dự đoán cho từng flow. Một kết nối SSH có thể chứa nhiều lần xác thực, nên số lần thất bại ghi trên máy chủ có thể lớn hơn số flow IDS phân loại.
+### 3.4.3. Đối chiếu kết quả trên tập kiểm tra và trong mạng máy ảo
 
-Trên tập kiểm tra có nhãn, LightGBM đạt Recall cao hơn Random Forest. Lượt thử LightGBM trên máy ảo ở Hình 3.13 chưa ghi nhận cảnh báo từ mô hình.
+Ở nhánh DDoS, LightGBM bỏ sót ít flow tấn công hơn trên tập kiểm tra, còn Random Forest cảnh báo nhầm ít hơn. Trong mạng máy ảo, cả hai mô hình đều tạo cảnh báo trong lượt thử HTTP Flood và lượt dùng LightGBM có tỷ lệ flow được gắn cờ cao hơn. Tỷ lệ gắn cờ tính trên toàn bộ flow đã xử lý ở mỗi lượt. Recall trên tập kiểm tra tính phần flow tấn công được nhận diện đúng trong số các flow thực sự mang nhãn tấn công.
 
-Dữ liệu bình thường khi huấn luyện có flow từ nhiều dịch vụ, còn nhánh SSH khi vận hành chỉ xử lý flow TCP đi đến cổng 22. Cách tạo flow và sự khác nhau giữa hai lượt thử cũng cần được xem xét. Muốn xác định nguyên nhân của chênh lệch, cần kiểm tra thêm trên nhiều phiên độc lập có dữ liệu đối chứng. 
+Ở nhánh SSH, LightGBM cũng có Recall cao hơn trên tập kiểm tra. Khi chạy trên máy ảo, cảnh báo từ mô hình chỉ xuất hiện ở lượt dùng Random Forest. Dữ liệu bình thường dùng để tạo tập huấn luyện và tập kiểm tra gồm flow từ nhiều dịch vụ, còn nhánh SSH khi vận hành nhận các flow TCP hướng đến cổng 22. Khác biệt về dữ liệu đầu vào là một yếu tố cần xem xét khi giải thích kết quả.
+
+Để đo Accuracy, Precision và Recall trong mạng máy ảo, cần cho cả hai mô hình dự đoán trên cùng một tập flow thu từ môi trường này và đối chiếu với nhãn của từng flow.
 
 ## 3.5. Kết chương
 
-Chương 3 đã trình bày cách nhóm chuẩn bị dữ liệu, huấn luyện các mô hình và tích hợp hai nhánh phát hiện vào cùng một IDS. Trong cả hai nhánh, kết quả trên tập kiểm tra có nhãn cho thấy LightGBM bỏ sót ít flow tấn công hơn và Random Forest cảnh báo nhầm ít flow bình thường hơn.
+Chương 3 đã trình bày quá trình xây dựng hai nhánh phát hiện DDoS và SSH Brute Force. Nhóm chuẩn bị dữ liệu từ CIC-DDoS2019 và CICIDS2017, lựa chọn đặc trưng rồi huấn luyện Random Forest và LightGBM trên cùng tập huấn luyện của từng nhánh. Kết quả trên các tập kiểm tra có nhãn cho thấy LightGBM bỏ sót ít flow tấn công hơn, còn Random Forest cảnh báo nhầm ít flow bình thường hơn. Sau khi đánh giá, nhóm lưu bốn mô hình cùng danh sách đặc trưng tương ứng để tích hợp vào IDS.
 
-Trong mạng máy ảo, hệ thống đã thu thập và phân loại flow cho cả hai kịch bản. Hai lượt thử HTTP Flood đều có cảnh báo từ mô hình. Với SSH, nhật ký tạo cảnh báo ở cả hai lượt, còn mô hình tạo cảnh báo ở lượt dùng Random Forest. Việc hiển thị cả hai nguồn giúp người xem đối chiếu số lần xác thực thất bại với dự đoán trên flow.
+Khi triển khai trên VMware, nhóm dùng chung bộ thu lưu lượng và bảng điều khiển cho hai nhánh. Bộ thu tổng hợp gói tin thành flow và tính các đặc trưng đầu vào. Bộ phát hiện đưa mỗi flow vào nhánh tương ứng, dùng mô hình đã lưu để phân loại rồi chuyển kết quả lên bảng điều khiển. Riêng ở nhánh SSH, nhóm tiếp nhận thêm các sự kiện xác thực thất bại từ nhật ký Victim để theo dõi hành vi đăng nhập trên máy chủ.
+
+Trong kịch bản HTTP Flood, cả hai mô hình đều tạo cảnh báo ở lượt thử tương ứng. Với SSH, nhật ký Victim tạo cảnh báo trong cả hai lượt, còn cảnh báo từ mô hình xuất hiện ở lượt Random Forest. Kết quả này cho thấy nhật ký máy chủ giúp người theo dõi nhận biết các lần xác thực thất bại ngay cả khi mô hình xếp các flow đã xử lý vào lớp bình thường.
+
+Các lượt thử đã kiểm chứng được quá trình thu lưu lượng, phân loại flow và hiển thị cảnh báo trong hai kịch bản trên mạng máy ảo. Các chỉ số Accuracy, Precision và Recall của chương được tính trên tập kiểm tra có nhãn của từng nhánh. Để đánh giá khả năng phân loại khi IDS vận hành, cần thu và gán nhãn flow trong mạng máy ảo, sau đó dùng cùng tập dữ liệu này để đối chiếu dự đoán của hai mô hình.
